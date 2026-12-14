@@ -196,9 +196,7 @@ public final class SubChannel {
             InetAddress host,
             int port
     ) throws TChannelError {
-        // Set the "cn" header
-        // TODO: should make "cn" an option
-        request.setTransportHeader(TransportHeaders.CALLER_NAME_KEY, this.topChannel.getServiceName());
+        setDefaultCallerName(request);
         return sendRequest(request, host, port);
     }
 
@@ -213,9 +211,7 @@ public final class SubChannel {
         InetAddress host,
         int port
     ) {
-        // Set the "cn" header
-        // TODO: should make "cn" an option
-        request.setTransportHeader(TransportHeaders.CALLER_NAME_KEY, this.topChannel.getServiceName());
+        setDefaultCallerName(request);
         return sendRequest(request, host, port);
     }
 
@@ -230,9 +226,7 @@ public final class SubChannel {
         InetAddress host,
         int port
     ) {
-        // Set the "cn" header
-        // TODO: should make "cn" an option
-        request.setTransportHeader(TransportHeaders.CALLER_NAME_KEY, this.topChannel.getServiceName());
+        setDefaultCallerName(request);
         return sendRequest(request, host, port);
     }
 
@@ -240,6 +234,16 @@ public final class SubChannel {
         RawRequest request
     ) {
         return send(request, null, 0);
+    }
+
+    /**
+     * Sets the "cn" header to this channel's service name, unless the caller has explicitly configured one
+     * (e.g. a proxy forwarding the caller name of an inbound request).
+     */
+    private void setDefaultCallerName(@NotNull Request request) {
+        if (request.getTransportHeaders().get(TransportHeaders.CALLER_NAME_KEY) == null) {
+            request.setTransportHeader(TransportHeaders.CALLER_NAME_KEY, this.topChannel.getServiceName());
+        }
     }
 
     protected <V extends Response> TFuture<V> sendRequest(
