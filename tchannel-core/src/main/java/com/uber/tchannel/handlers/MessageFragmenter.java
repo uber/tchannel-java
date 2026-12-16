@@ -49,9 +49,14 @@ public class MessageFragmenter extends MessageToMessageEncoder<RawMessage> {
 
     @Override
     protected void encode(ChannelHandlerContext ctx, RawMessage msg, List<Object> out) throws Exception {
-        writeFrames(ctx, msg, out);
-        if (msg instanceof Response) {
-            msg.release();
+        try {
+            writeFrames(ctx, msg, out);
+        } finally {
+            // Release the response even when writeFrames rejects the message (e.g. an oversized header),
+            // otherwise its arg buffers leak.
+            if (msg instanceof Response) {
+                msg.release();
+            }
         }
     }
 

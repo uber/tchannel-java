@@ -29,7 +29,9 @@ import io.netty.buffer.UnpooledByteBufAllocator;
 import org.junit.Test;
 import org.mockito.Mockito;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -89,6 +91,73 @@ public class CodecUtilsTest {
     }
 
     @Test
+    public void testEncodeDecodeStringAtMaxLength() throws Exception {
+        String str = repeat('a', 65535);
+        ByteBuf buf = Unpooled.buffer();
+        CodecUtils.encodeString(str, buf);
+        assertEquals(65535, buf.getUnsignedShort(0));
+        assertEquals(str, CodecUtils.decodeString(buf));
+        assertEquals(0, buf.readableBytes());
+    }
+
+    @Test
+    public void testEncodeStringTooLong() throws Exception {
+        // One byte over the 2-byte length prefix
+        assertEncodeStringRejected(repeat('a', 65536));
+
+        // Fewer than 65536 chars, but more than 65535 UTF-8 bytes
+        assertEncodeStringRejected(repeat('\u00e9', 32768));
+    }
+
+    @Test
+    public void testEncodeDecodeSmallStringAtMaxLength() throws Exception {
+        String str = repeat('a', 255);
+        ByteBuf buf = Unpooled.buffer();
+        CodecUtils.encodeSmallString(str, buf);
+        assertEquals(255, buf.getUnsignedByte(0));
+        assertEquals(str, CodecUtils.decodeSmallString(buf));
+        assertEquals(0, buf.readableBytes());
+    }
+
+    @Test
+    public void testEncodeSmallStringTooLong() throws Exception {
+        // One byte over the 1-byte length prefix
+        assertEncodeSmallStringRejected(repeat('a', 256));
+
+        // Fewer than 256 chars, but more than 255 UTF-8 bytes
+        assertEncodeSmallStringRejected(repeat('\u00e9', 128));
+    }
+
+    private static void assertEncodeStringRejected(String str) {
+        ByteBuf buf = Unpooled.buffer();
+        try {
+            CodecUtils.encodeString(str, buf);
+            fail("Expected an IllegalArgumentException for a string of "
+                + str.getBytes(StandardCharsets.UTF_8).length + " bytes");
+        } catch (IllegalArgumentException e) {
+            // The buffer must be left untouched, so that a partially written frame is never produced
+            assertEquals(0, buf.readableBytes());
+        }
+    }
+
+    private static void assertEncodeSmallStringRejected(String str) {
+        ByteBuf buf = Unpooled.buffer();
+        try {
+            CodecUtils.encodeSmallString(str, buf);
+            fail("Expected an IllegalArgumentException for a string of "
+                + str.getBytes(StandardCharsets.UTF_8).length + " bytes");
+        } catch (IllegalArgumentException e) {
+            assertEquals(0, buf.readableBytes());
+        }
+    }
+
+    private static String repeat(char c, int count) {
+        char[] chars = new char[count];
+        Arrays.fill(chars, c);
+        return new String(chars);
+    }
+
+    @Test
     public void testEncodeDecodeHeaders() throws Exception {
         Map<String, String> headers = new HashMap<>();
         ByteBuf buf = Unpooled.buffer();
@@ -117,6 +186,36 @@ public class CodecUtilsTest {
 
         Map<String, String> newHeaders = CodecUtils.decodeSmallHeaders(buf);
         assertEquals(headers, newHeaders);
+    }
+
+    @Test
+    public void testEncodeHeadersWithOversizedHeader() throws Exception {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Hello", repeat('a', 65536));
+        ByteBuf buf = Unpooled.buffer();
+
+        try {
+            CodecUtils.encodeHeaders(headers, buf);
+            fail("Expected an IllegalArgumentException for an oversized header value");
+        } catch (IllegalArgumentException e) {
+            // Only the header count and the key were written; the oversized value was not
+            assertEquals(2 + 2 + "Hello".length(), buf.readableBytes());
+        }
+    }
+
+    @Test
+    public void testEncodeSmallHeadersWithOversizedHeader() throws Exception {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Hello", repeat('a', 256));
+        ByteBuf buf = Unpooled.buffer();
+
+        try {
+            CodecUtils.encodeSmallHeaders(headers, buf);
+            fail("Expected an IllegalArgumentException for an oversized header value");
+        } catch (IllegalArgumentException e) {
+            // Only the header count and the key were written; the oversized value was not
+            assertEquals(1 + 1 + "Hello".length(), buf.readableBytes());
+        }
     }
 
     @Test

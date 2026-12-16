@@ -41,6 +41,12 @@ import java.util.Map;
 public final class CodecUtils {
     private static final Logger logger = LoggerFactory.getLogger(CodecUtils.class);
 
+    /** Largest UTF-8 byte length representable by the 2-byte unsigned length prefix of {@link #encodeString}. */
+    private static final int MAX_STRING_LENGTH = 0xFFFF;
+
+    /** Largest UTF-8 byte length representable by the 1-byte unsigned length prefix of {@link #encodeSmallString}. */
+    private static final int MAX_SMALL_STRING_LENGTH = 0xFF;
+
     private CodecUtils() {}
 
     public static int decodeChecksum(@NotNull ChecksumType checksumType, ByteBuf buffer) {
@@ -77,6 +83,11 @@ public final class CodecUtils {
 
     public static void encodeString(@NotNull String value, @NotNull ByteBuf buffer) {
         byte[] raw = value.getBytes(StandardCharsets.UTF_8);
+        if (raw.length > MAX_STRING_LENGTH) {
+            throw new IllegalArgumentException(String.format(
+                "String is too long to encode: %d UTF-8 bytes exceed the maximum of %d",
+                raw.length, MAX_STRING_LENGTH));
+        }
         buffer.writeShort(raw.length);
         buffer.writeBytes(raw);
     }
@@ -90,6 +101,11 @@ public final class CodecUtils {
 
     public static void encodeSmallString(@NotNull String value, @NotNull ByteBuf buffer) {
         byte[] raw = value.getBytes(StandardCharsets.UTF_8);
+        if (raw.length > MAX_SMALL_STRING_LENGTH) {
+            throw new IllegalArgumentException(String.format(
+                "String is too long to encode: %d UTF-8 bytes exceed the maximum of %d",
+                raw.length, MAX_SMALL_STRING_LENGTH));
+        }
         buffer.writeByte(raw.length);
         buffer.writeBytes(raw);
     }
